@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GALAXIA — Interactive Universe</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  background: #000008;
+  overflow: hidden;
+  font-family: 'Courier New', monospace;
+  cursor: crosshair;
+}
+
+canvas {
+  display: block;
+  position: fixed;
+  top: 0; left: 0;
+}
+
+/* Scanlines */
+.scanlines {
+  position: fixed;
+  inset: 0;
+  background: repeating-linear-gradient(
+    0deg,
+    transparent,
+    transparent 2px,
+    rgba(0,0,0,0.04) 2px,
+    rgba(0,0,0,0.04) 4px
+  );
+  pointer-events: none;
+  z-index: 20;
+}
+
+/* Boot overlay */
+#boot {
+  position: fixed;
+  inset: 0;
+  background: #000008;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  transition: opacity 1.5s ease;
+}
+#boot.fade { opacity: 0; pointer-events: none; }
+
+.boot-line {
+  font-size: 0.75rem;
+  letter-spacing: 0.25em;
+  color: rgba(0, 200, 100, 0);
+  animation: bootReveal 0.3s ease forwards;
+}
+@keyframes bootReveal {
+  to { color: rgba(0, 200, 100, 0.8); }
+}
+
+/* Header */
+.header {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  text-align: center;
+  pointer-events: none;
+  z-index: 30;
+  opacity: 0;
+  transition: opacity 2s ease;
+}
+.header.visible { opacity: 1; }
+
+.title {
+  font-size: clamp(3.5rem, 9vw, 8rem);
+  font-weight: 900;
+  letter-spacing: 0.4em;
+  color: #fff;
+  text-shadow:
+    0 0 20px rgba(160, 80, 255, 0.9),
+    0 0 50px rgba(160, 80, 255, 0.6),
+    0 0 100px rgba(100, 40, 255, 0.4),
+    0 0 200px rgba(80, 20, 200, 0.2);
+  animation: pulse 4s ease-in-out infinite;
+}
+
+.subtitle {
+  font-size: clamp(0.6rem, 1.8vw, 0.9rem);
+  letter-spacing: 0.6em;
+  color: rgba(255, 255, 255, 0.9);
+  margin-top: 1.2rem;
+  text-transform: uppercase;
+}
+
+.tagline {
+  font-size: clamp(0.5rem, 1.2vw, 0.72rem);
+  letter-spacing: 0.25em;
+  color: rgba(255, 255, 255, 0.8);
+  margin-top: 2.5rem;
+  animation: blink 2.5s step-end infinite;
+}
+
+/* HUD elements */
+.hud {
+  position: fixed;
+  pointer-events: none;
+  z-index: 30;
+  font-size: 0.68rem;
+  letter-spacing: 0.18em;
+  line-height: 2;
+  opacity: 0;
+  transition: opacity 2s ease;
+}
+.hud.visible { opacity: 1; }
+
+.hud-tl { top: 1.8rem; left: 1.8rem; color: rgba(0, 200, 255, 0.55); }
+.hud-tr { top: 1.8rem; right: 1.8rem; text-align: right; color: rgba(0, 200, 255, 0.55); }
+.hud-bl { bottom: 1.8rem; left: 1.8rem; color: rgba(160, 130, 255, 0.4); }
+.hud-bc {
+  bottom: 1.8rem;
+  left: 50%;
+  transform: translateX(-50%);
+  text-align: center;
+  color: rgba(160, 130, 255, 0.35);
+  white-space: nowrap;
+}
+
+/* Corner brackets */
+.corner {
+  position: fixed;
+  width: 40px;
+  height: 40px;
+  z-index: 30;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 2s ease;
+}
+.corner.visible { opacity: 1; }
+.c-tl { top: 1rem; left: 1rem; border-top: 1px solid rgba(0,200,255,0.3); border-left: 1px solid rgba(0,200,255,0.3); }
+.c-tr { top: 1rem; right: 1rem; border-top: 1px solid rgba(0,200,255,0.3); border-right: 1px solid rgba(0,200,255,0.3); }
+.c-bl { bottom: 1rem; left: 1rem; border-bottom: 1px solid rgba(0,200,255,0.3); border-left: 1px solid rgba(0,200,255,0.3); }
+.c-br { bottom: 1rem; right: 1rem; border-bottom: 1px solid rgba(0,200,255,0.3); border-right: 1px solid rgba(0,200,255,0.3); }
+
+/* Ripple on click */
+.ripple {
+  position: fixed;
+  border-radius: 50%;
+  border: 1px solid rgba(255,180,50,0.8);
+  pointer-events: none;
+  z-index: 50;
+  animation: rippleOut 1s ease forwards;
+}
+@keyframes rippleOut {
+  from { width: 0; height: 0; opacity: 1; transform: translate(-50%,-50%); }
+  to   { width: 300px; height: 300px; opacity: 0; transform: translate(-50%,-50%); }
+}
+
+@keyframes pulse {
+  0%,100% {
+    text-shadow:
+      0 0 20px rgba(160,80,255,0.9),
+      0 0 50px rgba(160,80,255,0.6),
+      0 0 100px rgba(100,40,255,0.4);
+  }
+  50% {
+    text-shadow:
+      0 0 30px rgba(180,100,255,1),
+      0 0 70px rgba(180,100,255,0.9),
+      0 0 130px rgba(120,60,255,0.7),
+      0 0 250px rgba(80,20,200,0.4);
+  }
+}
+
+@keyframes blink {
+  0%,100% { opacity: 1; }
+  50% { opacity: 0.1; }
+}
+</style>
+</head>
+<body>
+
+<canvas id="canvas"></canvas>
+<div class="scanlines"></div>
+
+<!-- Boot sequence -->
+<div id="boot">
+  <div class="boot-line" style="animation-delay:0.1s">▸ INITIALIZING DEEP SPACE RENDER ENGINE...</div>
+  <div class="boot-line" style="animation-delay:0.5s">▸ LOADING STELLAR PARTICLE SYSTEM [5000 STARS]</div>
+  <div class="boot-line" style="animation-delay:1.0s">▸ CALIBRATING GRAVITY SIMULATION</div>
+  <div class="boot-line" style="animation-delay:1.5s">▸ MAPPING GALACTIC SPIRAL ARMS × 3</div>
+  <div class="boot-line" style="animation-delay:2.0s">▸ ENGAGING NEBULA RENDERER</div>
+  <div class="boot-line" style="animation-delay:2.5s; color: rgba(255,200,50,0.9)">▸ SYSTEM READY — GALAXIA v1.0</div>
+</div>
+
+<!-- Main title -->
+<div class="header" id="header">
+  <div class="title">GALAXIA</div>
+  <div class="subtitle">Interactive Universe Simulation</div>
+  <div class="tagline">[ MOVE TO DISTORT GRAVITY &nbsp;·&nbsp; CLICK TO IGNITE SUPERNOVA ]</div>
+</div>
+
+<!-- HUD -->
+<div class="hud hud-tl" id="hud-tl">
+  <div>SYSTEM &nbsp;ONLINE</div>
+  <div>PARTICLES &nbsp;<span id="pcount">5,000</span></div>
+  <div>FPS &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<span id="fps">60</span></div>
+</div>
+
+<div class="hud hud-tr" id="hud-tr">
+  <div>SECTOR &nbsp;ANDROMEDA-7</div>
+  <div>CURSOR &nbsp;<span id="coords">+000.000 / +000.000</span></div>
+  <div>SUPERNOVAE &nbsp;<span id="scount">0</span></div>
+</div>
+
+<div class="hud hud-bc" id="hud-bc">
+  FIX IT TECHNOLOGIES &nbsp;·&nbsp; GALAXIA DEEP SPACE ENGINE &nbsp;·&nbsp; BUILD 2025.02
+</div>
+
+<!-- Corner brackets -->
+<div class="corner c-tl" id="c-tl"></div>
+<div class="corner c-tr" id="c-tr"></div>
+<div class="corner c-bl" id="c-bl"></div>
+<div class="corner c-br" id="c-br"></div>
+
+<script>
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+
+let W, H, CX, CY;
+function resize() {
+  W = canvas.width = window.innerWidth;
+  H = canvas.height = window.innerHeight;
+  CX = W / 2; CY = H / 2;
+}
+resize();
+window.addEventListener('resize', resize);
+
+// Mouse
+const mouse = { x: 0, y: 0, active: false };
+let supernovaCount = 0;
+
+canvas.addEventListener('mousemove', e => {
+  mouse.x = e.clientX;
+  mouse.y = e.clientY;
+  mouse.active = true;
+  document.getElementById('coords').textContent =
+    (((e.clientX - CX) / W) * 100).toFixed(3) + ' / ' +
+    (((e.clientY - CY) / H) * 100).toFixed(3);
+});
+
+canvas.addEventListener('mouseleave', () => { mouse.active = false; });
+
+// ── STAR SYSTEM ──────────────────────────────────────────────
+const NUM_STARS = 5000;
+const ARMS = 3;
+const stars = [];
+
+class Star {
+  constructor() { this.spawn(); }
+
+  spawn() {
+    const arm = Math.floor(Math.random() * ARMS);
+    const armAngle = (arm / ARMS) * Math.PI * 2;
+    const maxR = Math.min(W || 800, H || 600) * 0.43;
+    this.r = Math.pow(Math.random(), 0.55) * maxR;
+    const twist = (this.r / maxR) * Math.PI * 4.5;
+    const scatter = (Math.random() - 0.5) * (0.5 + (this.r / maxR) * 0.8);
+    this.angle = armAngle + twist + scatter;
+    this.baseSpeed = (0.00008 + Math.random() * 0.00015) * (1 + 2.5 * (1 - this.r / maxR));
+    this.speed = this.baseSpeed;
+    this.size = Math.pow(Math.random(), 1.5) * 2.2 + 0.2;
+    const t = this.r / maxR;
+    // Core: hot blue-white → mid: purple → edge: dim red
+    const hue = 210 + t * 110;
+    const sat = 65 + (1 - t) * 30;
+    const lit = Math.max(28, 88 - t * 60);
+    this.hue = hue; this.sat = sat; this.lit = lit;
+    this.alpha = 0.35 + Math.random() * 0.65;
+    this.twinkle = Math.random() * Math.PI * 2;
+    this.twinkleRate = 0.015 + Math.random() * 0.035;
+  }
+
+  update() {
+    this.angle += this.speed;
+    this.twinkle += this.twinkleRate;
+
+    // Gravity distortion from mouse
+    if (mouse.active) {
+      const x = CX + this.r * Math.cos(this.angle);
+      const y = CY + this.r * Math.sin(this.angle);
+      const dx = mouse.x - x;
+      const dy = mouse.y - y;
+      const d2 = dx * dx + dy * dy;
+      if (d2 < 70000) { // 265px radius
+        const pull = (70000 - d2) / 70000 * 0.004;
+        this.angle += pull;
+      }
+    }
+  }
+
+  draw() {
+    const x = CX + this.r * Math.cos(this.angle);
+    const y = CY + this.r * Math.sin(this.angle);
+    const tw = 0.7 + 0.3 * Math.sin(this.twinkle);
+    const a = this.alpha * tw;
+
+    ctx.globalAlpha = a;
+    ctx.fillStyle = `hsl(${this.hue},${this.sat}%,${this.lit}%)`;
+    ctx.beginPath();
+    ctx.arc(x, y, this.size, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Bloom for larger stars
+    if (this.size > 1.3) {
+      ctx.globalAlpha = a * 0.25;
+      ctx.beginPath();
+      ctx.arc(x, y, this.size * 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+}
+
+for (let i = 0; i < NUM_STARS; i++) stars.push(new Star());
+
+// ── BACKGROUND DUST STARS ───────────────────────────────────
+const dust = Array.from({ length: 300 }, () => ({
+  x: Math.random(),
+  y: Math.random(),
+  s: Math.random() * 0.6 + 0.1,
+  a: Math.random() * 0.25 + 0.05
+}));
+
+// ── SHOOTING STARS ──────────────────────────────────────────
+const meteors = [];
+
+class Meteor {
+  constructor(ox, oy, burst) {
+    this.trail = [];
+    this.life = 1;
+    if (burst) {
+      this.x = ox; this.y = oy;
+      const ang = Math.random() * Math.PI * 2;
+      const spd = 4 + Math.random() * 10;
+      this.vx = Math.cos(ang) * spd;
+      this.vy = Math.sin(ang) * spd;
+      this.decay = 0.03 + Math.random() * 0.04;
+      this.color = `hsl(${30 + Math.random() * 50},100%,${60 + Math.random() * 30}%)`;
+    } else {
+      this.x = Math.random() * W;
+      this.y = -20;
+      this.vx = (Math.random() - 0.5) * 2.5;
+      this.vy = 2.5 + Math.random() * 4;
+      this.decay = 0.012 + Math.random() * 0.01;
+      this.color = 'rgba(220,230,255,0.9)';
+    }
+  }
+
+  update() {
+    this.trail.push({ x: this.x, y: this.y });
+    if (this.trail.length > 25) this.trail.shift();
+    this.x += this.vx;
+    this.y += this.vy;
+    this.life -= this.decay;
+  }
+
+  draw() {
+    if (this.trail.length < 2) return;
+    ctx.save();
+    ctx.lineCap = 'round';
+    for (let i = 1; i < this.trail.length; i++) {
+      const t = i / this.trail.length;
+      ctx.globalAlpha = t * this.life * 0.85;
+      ctx.strokeStyle = this.color;
+      ctx.lineWidth = t * 1.8;
+      ctx.beginPath();
+      ctx.moveTo(this.trail[i - 1].x, this.trail[i - 1].y);
+      ctx.lineTo(this.trail[i].x, this.trail[i].y);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+}
+
+// ── NEBULA LAYERS ────────────────────────────────────────────
+let nebulaAngle = 0;
+
+function drawNebula() {
+  nebulaAngle += 0.0003;
+  const offX = Math.cos(nebulaAngle) * 30;
+  const offY = Math.sin(nebulaAngle * 1.3) * 20;
+
+  // Outer halo
+  const g1 = ctx.createRadialGradient(
+    CX + offX, CY + offY, 0,
+    CX + offX, CY + offY, Math.min(W, H) * 0.5
+  );
+  g1.addColorStop(0, 'rgba(80, 30, 180, 0.07)');
+  g1.addColorStop(0.4, 'rgba(40, 10, 120, 0.04)');
+  g1.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = g1;
+  ctx.fillRect(0, 0, W, H);
+
+  // Core glow
+  const g2 = ctx.createRadialGradient(CX, CY, 0, CX, CY, 140);
+  g2.addColorStop(0, 'rgba(255, 245, 200, 0.32)');
+  g2.addColorStop(0.25, 'rgba(200, 140, 255, 0.18)');
+  g2.addColorStop(0.6, 'rgba(80, 30, 180, 0.06)');
+  g2.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = g2;
+  ctx.fillRect(0, 0, W, H);
+}
+
+// ── SUPERNOVA FLASH ──────────────────────────────────────────
+let flashAlpha = 0;
+canvas.addEventListener('click', e => {
+  supernovaCount++;
+  document.getElementById('scount').textContent = supernovaCount;
+  for (let i = 0; i < 50; i++) meteors.push(new Meteor(e.clientX, e.clientY, true));
+  flashAlpha = 0.5;
+
+  // DOM ripple
+  const rip = document.createElement('div');
+  rip.className = 'ripple';
+  rip.style.left = e.clientX + 'px';
+  rip.style.top = e.clientY + 'px';
+  document.body.appendChild(rip);
+  setTimeout(() => rip.remove(), 1100);
+});
+
+// ── FPS COUNTER ──────────────────────────────────────────────
+let fpsSamples = [], lastFpsTime = performance.now(), frameCount = 0;
+
+// ── MAIN LOOP ─────────────────────────────────────────────────
+let globalAngle = 0;
+
+function animate(now) {
+  requestAnimationFrame(animate);
+  globalAngle += 0.00005;
+
+  // FPS
+  frameCount++;
+  if (now - lastFpsTime >= 800) {
+    document.getElementById('fps').textContent = Math.round(frameCount / ((now - lastFpsTime) / 1000));
+    frameCount = 0;
+    lastFpsTime = now;
+  }
+
+  // Clear with motion blur trail
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = 'rgba(0, 0, 8, 0.22)';
+  ctx.fillRect(0, 0, W, H);
+
+  // Background dust
+  ctx.save();
+  for (const d of dust) {
+    ctx.globalAlpha = d.a;
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(d.x * W, d.y * H, d.s, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+
+  // Nebula
+  drawNebula();
+
+  // Galaxy stars
+  for (const s of stars) { s.update(); s.draw(); }
+
+  // Supernova flash
+  if (flashAlpha > 0) {
+    ctx.globalAlpha = flashAlpha;
+    ctx.fillStyle = 'rgba(255, 200, 80, 1)';
+    ctx.fillRect(0, 0, W, H);
+    flashAlpha = Math.max(0, flashAlpha - 0.04);
+  }
+
+  // Random meteors
+  if (Math.random() < 0.006) meteors.push(new Meteor(0, 0, false));
+
+  // Draw meteors
+  for (let i = meteors.length - 1; i >= 0; i--) {
+    meteors[i].update();
+    meteors[i].draw();
+    if (meteors[i].life <= 0) meteors.splice(i, 1);
+  }
+
+  ctx.globalAlpha = 1;
+}
+
+// ── BOOT SEQUENCE ─────────────────────────────────────────────
+setTimeout(() => {
+  requestAnimationFrame(animate); // start render early (behind boot)
+}, 100);
+
+setTimeout(() => {
+  const boot = document.getElementById('boot');
+  boot.classList.add('fade');
+  setTimeout(() => boot.remove(), 1600);
+
+  document.getElementById('header').classList.add('visible');
+  ['hud-tl','hud-tr','hud-bc'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.classList.add('visible');
+  });
+  document.querySelectorAll('.corner').forEach(el => el.classList.add('visible'));
+}, 3400);
+</script>
+</body>
+</html>
